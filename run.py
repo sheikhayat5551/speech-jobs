@@ -7,7 +7,7 @@ def main(part):
     import numpy as np, soundfile as sf, torch
     from faster_whisper import WhisperModel
     from qwen_tts import Qwen3TTSModel
-    torch.set_num_threads(os.cpu_count())
+    torch.set_num_threads(os.cpu_count()); DEV = "mps" if os.environ.get("USE_MPS") == "1" and torch.backends.mps.is_available() else "cpu"; print("machine", sys.platform, os.cpu_count(), DEV, flush=True)
     job = json.loads(unlock(base64.b64decode(os.environ["JOB"]), "job"))
     items = [x for x in job["items"] if x["part"] == part]
     bank = tarfile.open(fileobj=io.BytesIO(unlock(open("bank.bin", "rb").read(), "bank"))) if os.path.exists("bank.bin") else None
@@ -29,7 +29,7 @@ def main(part):
     for kind, model in (("design", "VoiceDesign"), ("speak", "CustomVoice"), ("copy", "Base")):
         todo = [x for x in items if x["kind"] == kind]
         if not todo: continue
-        m = Qwen3TTSModel.from_pretrained("Qwen/Qwen3-TTS-12Hz-1.7B-" + model, device_map="cpu", dtype=torch.bfloat16)
+        m = Qwen3TTSModel.from_pretrained("Qwen/Qwen3-TTS-12Hz-1.7B-" + model, device_map=DEV, dtype=torch.float16 if DEV == "mps" else torch.bfloat16)
         print(kind, "loaded", round(time.time() - t0), "s", flush=True)
         for x in todo:
             best = None

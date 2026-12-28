@@ -4,10 +4,11 @@ on:
     inputs:
       job: { description: locked job, required: true, type: string }
       parts: { description: "list of parts, like [0,1]", required: true, type: string }
+      machine: { description: ubuntu-24.04 or macos-15, default: ubuntu-24.04, type: string }
 permissions: { contents: read }
 jobs:
   run:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.machine == 'macos-15' && 'macos-15' || 'ubuntu-24.04' }}
     timeout-minutes: 90
     strategy: { fail-fast: false, max-parallel: 7, matrix: { part: "${{ fromJSON(inputs.parts) }}" } }
     steps:
@@ -15,7 +16,10 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg sox >/dev/null; pip install -q torch==2.6.0+cpu torchaudio==2.6.0+cpu --index-url https://download.pytorch.org/whl/cpu && pip install -q --extra-index-url https://download.pytorch.org/whl/cpu qwen-tts==0.1.1 soundfile faster-whisper cryptography
+      - if: runner.os == 'macOS'
+        run: brew install -q ffmpeg sox >/dev/null 2>&1; pip install -q torch==2.6.0 torchaudio==2.6.0 qwen-tts==0.1.1 soundfile faster-whisper cryptography
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg sox >/dev/null; pip install -q torch==2.6.0+cpu torchaudio==2.6.0+cpu --index-url https://download.pytorch.org/whl/cpu && pip install -q --extra-index-url https://download.pytorch.org/whl/cpu qwen-tts==0.1.1 soundfile faster-whisper cryptography
       - run: python run.py "$PART"
         env:
           PART: ${{ matrix.part }}
