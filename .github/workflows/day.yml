@@ -1,0 +1,142 @@
+name: day
+on:
+  schedule: [{ cron: "0 4 * * *" }, { cron: "40 4 * * *" }]
+  workflow_dispatch:
+    inputs: { force: { description: run again today, default: "0", type: string }, test: { description: "1 = known stories instead of new ones", default: "0", type: string } }
+permissions: { contents: write }
+concurrency: { group: day, cancel-in-progress: false }
+env: { BOX_KEY: "${{ secrets.BOX_KEY }}", GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+jobs:
+  start: # the clock of GitHub is sometimes late or skips: two tries, but only one day of work
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs: { go: "${{ steps.g.outputs.go }}", day: "${{ steps.g.outputs.day }}" }
+    steps:
+      - id: g
+        run: |
+          D=$(date -u -d '+6 hours' +%F); [ "$TEST" = 1 ] && D=test; echo "day=$D" >> $GITHUB_OUTPUT
+          if [ "$FORCE" != 1 ] && gh release view "d-$D" >/dev/null 2>&1; then echo "go=0" >> $GITHUB_OUTPUT; echo "already done"; else echo "go=1" >> $GITHUB_OUTPUT; fi
+        env: { FORCE: "${{ (inputs.force == '1' || inputs.test == '1') && '1' || '0' }}", TEST: "${{ inputs.test }}" }
+  think:
+    needs: start
+    if: needs.start.outputs.go == '1'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 200
+    strategy: { fail-fast: false, matrix: { k: [0, 1, 2, 3, 4, 5] } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install -q cryptography; mkdir -p bin
+      - if: inputs.test != '1'
+        run: |
+          curl -sSLf --retry 3 -o l.tgz https://github.com/ggml-org/llama.cpp/releases/download/b13759/llama-b13759-bin-ubuntu-arm64.tar.gz
+          echo "0fc213c8cc4be416eeeec74856ef26b2f048d51cdbffe743d1067a33c9d03d41  l.tgz" | sha256sum -c - && tar xzf l.tgz -C bin && F=$(find bin -name llama-server | head -1) && [ "$(dirname $F)" = bin ] || mv $(dirname $F)/* bin/
+          curl -sSLf --retry 3 -o model.gguf https://huggingface.co/ggml-org/gpt-oss-20b-GGUF/resolve/main/gpt-oss-20b-MXFP4.gguf
+          echo "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901  model.gguf" | sha256sum -c -
+      - run: python think.py
+        env: { K: "${{ matrix.k }}", TEST: "${{ inputs.test }}", LD_LIBRARY_PATH: "${{ github.workspace }}/bin" }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "w${{ matrix.k }}", path: out/r.bin, retention-days: 2, if-no-files-found: ignore }
+  choose:
+    needs: [start, think]
+    if: "!cancelled() && needs.start.outputs.go == '1'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs: { parts: "${{ steps.s.outputs.parts }}", count: "${{ steps.s.outputs.count }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { path: in, pattern: "w*" }
+      - run: pip install -q cryptography
+      - id: s
+        run: python step.py choose
+        env: { DAY: "${{ needs.start.outputs.day }}" }
+      - uses: actions/upload-artifact@v4
+        with: { name: plan, path: out/r.bin, retention-days: 2 }
+      - if: inputs.test != '1'
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add kit.bin; git diff --cached --quiet && exit 0; git commit -qm "Update"; for i in 1 2 3; do git pull -q --rebase && git push -q && break; sleep 5; done
+  voice:
+    needs: choose
+    if: "!cancelled() && needs.choose.outputs.count > 0"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    continue-on-error: true
+    strategy: { fail-fast: false, matrix: { part: "${{ fromJSON(needs.choose.outputs.parts) }}" } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - uses: actions/download-artifact@v4
+        with: { path: in, name: plan }
+      - run: mkdir -p in/plan && mv in/r.bin in/plan/ && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg sox >/dev/null; pip install -q torch==2.6.0+cpu torchaudio==2.6.0+cpu --index-url https://download.pytorch.org/whl/cpu && pip install -q --extra-index-url https://download.pytorch.org/whl/cpu qwen-tts==0.1.1 soundfile faster-whisper cryptography
+      - run: python run.py "$PART"
+        env: { PART: "${{ matrix.part }}", USE_MPS: "0" }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "v${{ matrix.part }}", path: out/r.bin, retention-days: 1, if-no-files-found: ignore }
+  missing:
+    needs: [choose, voice]
+    if: "!cancelled() && needs.choose.outputs.count > 0"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs: { parts: "${{ steps.s.outputs.parts }}" }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { path: in, pattern: "{plan,v*}" }
+      - run: pip install -q cryptography
+      - id: s
+        run: python step.py missing
+      - uses: actions/upload-artifact@v4
+        with: { name: again, path: out/r.bin, retention-days: 1 }
+  voice2: # lines from slow or broken machines, one line a machine
+    needs: [choose, missing]
+    if: "!cancelled() && needs.missing.result == 'success' && needs.missing.outputs.parts != '[]'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    continue-on-error: true
+    strategy: { fail-fast: false, matrix: { part: "${{ fromJSON(needs.missing.outputs.parts) }}" } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - uses: actions/download-artifact@v4
+        with: { path: in, name: again }
+      - run: mkdir -p in/plan && mv in/r.bin in/plan/ && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg sox >/dev/null; pip install -q torch==2.6.0+cpu torchaudio==2.6.0+cpu --index-url https://download.pytorch.org/whl/cpu && pip install -q --extra-index-url https://download.pytorch.org/whl/cpu qwen-tts==0.1.1 soundfile faster-whisper cryptography
+      - run: python run.py "$PART"
+        env: { PART: "${{ matrix.part }}", USE_MPS: "0" }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "z${{ matrix.part }}", path: out/r.bin, retention-days: 1, if-no-files-found: ignore }
+  pack:
+    needs: [start, choose, missing, voice2]
+    if: "!cancelled() && needs.choose.outputs.count > 0"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { path: in, pattern: "{plan,v*,z*}" }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; pip install -q cryptography faster-whisper scipy "numpy<2.3"
+      - run: python step.py pack
+        env: { DAY: "${{ needs.start.outputs.day }}" }
+      - run: |
+          gh release delete "d-$D" -y --cleanup-tag >/dev/null 2>&1 || true
+          gh release create "d-$D" out/r.bin --title "$D" --notes "" --latest=false
+          gh release list -L 50 --json tagName -q '.[].tagName' | grep '^d-' | sort -r | tail -n +5 | while read t; do gh release delete "$t" -y --cleanup-tag || true; done
+        env: { D: "${{ needs.start.outputs.day }}" }

@@ -8,7 +8,10 @@ def main(part):
     from faster_whisper import WhisperModel
     from qwen_tts import Qwen3TTSModel
     torch.set_num_threads(os.cpu_count()); DEV = "mps" if os.environ.get("USE_MPS") == "1" and torch.backends.mps.is_available() else "cpu"; print("machine", sys.platform, os.cpu_count(), DEV, flush=True)
-    job = json.loads(unlock(base64.b64decode(os.environ["JOB"]), "job"))
+    if os.environ.get("JOB"): job = json.loads(unlock(base64.b64decode(os.environ["JOB"]), "job"))
+    else:
+        from step import open_all
+        open_all("in", "/tmp/in"); job = json.load(open("/tmp/in/" + os.listdir("/tmp/in")[0] + "/job.json", encoding="utf-8"))
     items = [x for x in job["items"] if x["part"] == part]
     bank = tarfile.open(fileobj=io.BytesIO(unlock(open("bank.bin", "rb").read(), "bank"))) if os.path.exists("bank.bin") else None
     ear = WhisperModel("base.en", device="cpu", compute_type="int8")
