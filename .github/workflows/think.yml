@@ -1,0 +1,29 @@
+name: think
+on:
+  workflow_dispatch:
+    inputs:
+      job: { description: locked job, required: true, type: string }
+permissions: { contents: read }
+jobs:
+  think:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: |
+          pip install -q cryptography; mkdir -p bin
+          curl -sSLf --retry 3 -o l.tgz https://github.com/ggml-org/llama.cpp/releases/download/b13759/llama-b13759-bin-ubuntu-arm64.tar.gz
+          echo "0fc213c8cc4be416eeeec74856ef26b2f048d51cdbffe743d1067a33c9d03d41  l.tgz" | sha256sum -c - && tar xzf l.tgz -C bin && F=$(find bin -name llama-server | head -1) && [ "$(dirname $F)" = bin ] || mv $(dirname $F)/* bin/
+          curl -sSLf --retry 3 -o model.gguf https://huggingface.co/ggml-org/gpt-oss-20b-GGUF/resolve/main/gpt-oss-20b-MXFP4.gguf
+          echo "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901  model.gguf" | sha256sum -c - && df -h / | tail -1
+      - run: python think.py
+        env:
+          JOB: ${{ inputs.job }}
+          BOX_KEY: ${{ secrets.BOX_KEY }}
+          LD_LIBRARY_PATH: ${{ github.workspace }}/bin
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: r-0, path: out/r.bin, retention-days: 1, if-no-files-found: ignore }
