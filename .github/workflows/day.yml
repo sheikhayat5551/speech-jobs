@@ -104,7 +104,7 @@ jobs:
     needs: [choose, missing]
     if: "!cancelled() && needs.missing.result == 'success' && needs.missing.outputs.parts != '[]'"
     runs-on: ubuntu-24.04
-    timeout-minutes: 13
+    timeout-minutes: 25
     continue-on-error: true
     strategy: { fail-fast: false, matrix: { part: "${{ fromJSON(needs.missing.outputs.parts) }}" } }
     steps:

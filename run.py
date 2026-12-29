@@ -7,7 +7,9 @@ def main(part):
     import numpy as np, soundfile as sf, torch
     from faster_whisper import WhisperModel
     from qwen_tts import Qwen3TTSModel
-    torch.set_num_threads(os.cpu_count()); DEV = "mps" if os.environ.get("USE_MPS") == "1" and torch.backends.mps.is_available() else "cpu"; print("machine", sys.platform, os.cpu_count(), DEV, flush=True)
+    torch.set_num_threads(os.cpu_count()); DEV = "mps" if os.environ.get("USE_MPS") == "1" and torch.backends.mps.is_available() else "cpu"; cpu = open("/proc/cpuinfo").read() if os.path.exists("/proc/cpuinfo") else ""
+    KIND = torch.float16 if DEV == "mps" else torch.bfloat16 if "avx512_bf16" in cpu or "amx_bf16" in cpu else torch.float32  # a processor that cannot do bfloat16 itself needs about 8 minutes for a line
+    print("machine", sys.platform, os.cpu_count(), DEV, (re.findall(r"model name\s*: (.+)", cpu) or ["?"])[0], KIND, flush=True)
     if os.environ.get("JOB"): job = json.loads(unlock(base64.b64decode(os.environ["JOB"]), "job"))
     else:
         from step import open_all
@@ -32,7 +34,7 @@ def main(part):
     for kind, model in (("design", "VoiceDesign"), ("speak", "CustomVoice"), ("copy", "Base")):
         todo = [x for x in items if x["kind"] == kind]
         if not todo: continue
-        m = Qwen3TTSModel.from_pretrained("Qwen/Qwen3-TTS-12Hz-1.7B-" + model, device_map=DEV, dtype=torch.float16 if DEV == "mps" else torch.bfloat16)
+        m = Qwen3TTSModel.from_pretrained("Qwen/Qwen3-TTS-12Hz-1.7B-" + model, device_map=DEV, dtype=KIND)
         print(kind, "loaded", round(time.time() - t0), "s", flush=True)
         for x in todo:
             best = None
