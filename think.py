@@ -3,7 +3,7 @@ import base64, io, json, os, subprocess, sys, tarfile, time, urllib.request
 from box import lock, unlock
 
 def main():
-    t0 = time.time(); job = json.loads(unlock(base64.b64decode(os.environ["JOB"]), "job")) if os.environ.get("JOB") else {"cwd": "reel", "minutes": 175, "order": "day", "env": {"PICK": os.environ["K"], "WRITE_MIN": "130"}, "run": [["day.py", "fake", os.environ["K"], "/tmp/kit/reel"]] if os.environ.get("TEST") == "1" else [["trends.py"], ["writer.py", "1"], ["texts.py"]]}  # without a job: the daily one
+    t0 = time.time(); job = json.loads(unlock(base64.b64decode(os.environ["JOB"]), "job")) if os.environ.get("JOB") else {"cwd": "reel", "minutes": 175, "order": "day", "env": {"PICK": os.environ["K"], "WRITE_MIN": "110"}, "run": [["day.py", "fake", os.environ["K"], "/tmp/kit/reel"]] if os.environ.get("TEST") == "1" else [["trends.py"], ["writer.py", "1"], ["texts.py"]]}  # without a job: the daily one
     if m := job.get("model"):  # another open model, only for tests
         os.remove("model.gguf"); subprocess.run(["curl", "-sSLf", "--retry", "3", "-o", "model.gguf", m[0]], check=True); subprocess.run(["sha256sum", "-c", "-"], input=f"{m[1]}  model.gguf\n".encode(), check=True, stdout=subprocess.DEVNULL)
     server = None
