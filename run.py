@@ -37,14 +37,15 @@ def main(part):
         for x in todo:
             best = None
             try:
-                for go in range(2):  # second try only when words are missing
+                for go in range(4):  # another try only when words are missing or the voice did not stop talking
                     torch.manual_seed(x.get("seed", 7) + 100 * go)
-                    k = dict(text=x["text"], language=x.get("language", "English"))
+                    cap = 5 + .8 * len(words(x["text"]))  # seconds. Without a limit a voice that misses its stop talks for 164 s and eats 10 minutes
+                    k = dict(text=x["text"], language=x.get("language", "English"), max_new_tokens=int(cap * 12.5))
                     if kind == "design": w, sr = m.generate_voice_design(instruct=x["how"], **k)
                     elif kind == "speak": w, sr = m.generate_custom_voice(speaker=x["voice"], instruct=x.get("how", ""), **k)
                     else:
                         a, r, t = ref(x["voice"]); w, sr = m.generate_voice_clone(ref_audio=(a, r), ref_text=t, **k)
-                    a = np.asarray(w[0], dtype="float32").squeeze(); ok = match(a, sr, x["text"])
+                    a = np.asarray(w[0], dtype="float32").squeeze(); ok = match(a, sr, x["text"]) * (.5 if len(a) / sr > cap - .5 else 1)
                     if best is None or ok > best[1]: best = (a, ok, sr)
                     if ok >= .75: break
                 sound[x["id"]] = (best[0], best[2], x["text"])
