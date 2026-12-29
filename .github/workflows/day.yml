@@ -1,13 +1,13 @@
 name: day
 on:
-  schedule: [{ cron: "0 4 * * *" }, { cron: "40 4 * * *" }]
+  schedule: [{ cron: "3 4 * * *" }, { cron: "19 4 * * *" }, { cron: "43 4 * * *" }, { cron: "11 5 * * *" }, { cron: "47 5 * * *" }, { cron: "23 6 * * *" }, { cron: "13 7 * * *" }]
   workflow_dispatch:
     inputs: { force: { description: run again today, default: "0", type: string }, test: { description: "1 = known stories instead of new ones", default: "0", type: string } }
 permissions: { contents: write }
 concurrency: { group: day, cancel-in-progress: false }
 env: { BOX_KEY: "${{ secrets.BOX_KEY }}", GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
 jobs:
-  start: # the clock of GitHub is sometimes late or skips: two tries, but only one day of work
+  start: # the clock of GitHub is sometimes late or skips: many tries, but only one day of work (a day without a good story is tried again)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs: { go: "${{ steps.g.outputs.go }}", day: "${{ steps.g.outputs.day }}" }
