@@ -6,14 +6,17 @@ def main():
     t0 = time.time(); job = json.loads(unlock(base64.b64decode(os.environ["JOB"]), "job")) if os.environ.get("JOB") else {"cwd": "reel", "minutes": 175, "order": "day", "env": {"PICK": os.environ["K"], "WRITE_MIN": "130"}, "run": [["day.py", "fake", os.environ["K"], "/tmp/kit/reel"]] if os.environ.get("TEST") == "1" else [["trends.py"], ["writer.py", "1"], ["texts.py"]]}  # without a job: the daily one
     server = None
     if os.environ.get("TEST") != "1":
-        server = subprocess.Popen(["bin/llama-server", "-m", "model.gguf", "-c", "40960", "-np", "1", "-t", str(os.cpu_count()), "--jinja", "--port", "8080", "--host", "127.0.0.1", "--cache-reuse", "256"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for _ in range(300):
-            time.sleep(2)
-            try:
-                if urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=3).status == 200: break
-            except Exception:
-                if server.poll() is not None: sys.exit("the model did not start")
-        print("model ready", round(time.time() - t0), "s", flush=True)
+        for extra in (["--spec-type", "ngram-mod"], []):  # ngram-mod: copied text is written many words at a time. If this build refuses it, start plain
+            server = subprocess.Popen(["bin/llama-server", "-m", "model.gguf", "-c", "40960", "-np", "1", "-t", str(os.cpu_count()), "--jinja", "--port", "8080", "--host", "127.0.0.1", "--cache-reuse", "256", *extra], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); up = False
+            for _ in range(300):
+                time.sleep(2)
+                try: up = urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=3).status == 200
+                except Exception: pass
+                if up or server.poll() is not None: break
+            if up: break
+            server.kill(); print("the model did not start", "with" if extra else "without", "the fast way", flush=True)
+        if not up: sys.exit(1)
+        print("model ready", round(time.time() - t0), "s", *extra, flush=True)
     os.makedirs("/tmp/kit", exist_ok=True)
     with tarfile.open(fileobj=io.BytesIO(unlock(open("kit.bin", "rb").read(), "kit"))) as t: t.extractall("/tmp/kit", filter="data")
     before = {os.path.join(d, f): os.path.getmtime(os.path.join(d, f)) for d, _, fs in os.walk("/tmp/kit") for f in fs}; bad = 0
