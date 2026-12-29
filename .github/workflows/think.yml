@@ -17,8 +17,8 @@ jobs:
           pip install -q cryptography; mkdir -p bin
           curl -sSLf --retry 3 -o l.tgz https://github.com/ggml-org/llama.cpp/releases/download/b13759/llama-b13759-bin-ubuntu-arm64.tar.gz
           echo "0fc213c8cc4be416eeeec74856ef26b2f048d51cdbffe743d1067a33c9d03d41  l.tgz" | sha256sum -c - && tar xzf l.tgz -C bin && F=$(find bin -name llama-server | head -1) && [ "$(dirname $F)" = bin ] || mv $(dirname $F)/* bin/
-          curl -sSLf --retry 3 -o model.gguf https://huggingface.co/ggml-org/gpt-oss-20b-GGUF/resolve/main/gpt-oss-20b-MXFP4.gguf
-          echo "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901  model.gguf" | sha256sum -c - && df -h / | tail -1
+          curl -sSLf --retry 3 -o model.gguf https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/main/Qwen3.6-35B-A3B-UD-Q2_K_XL.gguf
+          echo "96b9c0af5c77a4ecaabe3983175112b5ece763261c1ece12b2494b692a70dad7  model.gguf" | sha256sum -c - && df -h / | tail -1
       - run: python think.py
         env:
           JOB: ${{ inputs.job }}
