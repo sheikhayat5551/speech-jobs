@@ -15,19 +15,19 @@ FORM = {"type": "object", "properties": {"stories": {"type": "array", "maxItems"
 RULE = """You find true-feeling stories for one-minute animated films for ordinary people in Bangladesh. From the numbered items choose at most 2 that hold a real STORY: one person who wants something, one turn nobody expects, a feeling that stays. Skip plain news, politics, crime reports, adverts and lists. It is right to return an empty list.
 Rules: use only what the item says, do not invent facts. Never use real private names. Never make a faith look bad. Horror only from jinn or Bangladeshi village tales, never from Hindu, Christian or Buddhist belief. Never quote or show the Prophet.
 Skip any item about a film, song, book, poem, show, award, politician or celebrity: only ordinary people's lives, local tales and history.
-Fields: number = the item. real = one sentence with ONLY what the item itself says, nothing added. title_bn = short spoken Bangla title, no more than 7 words. what = our made-up story inspired by it, 2 simple English sentences. It must keep the real event and its meaning. hook = the very first picture and line, at the hottest moment. twist = the turn. who_relates = which age or kind of viewer says "this is my home". year = time it happens. strength = 1 to 10, be strict."""
+Fields: number = the item. real = the item's own headline said again in one plain English sentence. Translate it, add nothing, no reasons, no feelings. title_bn = short spoken Bangla title, no more than 7 words. what = our made-up story inspired by it, 2 simple English sentences. It must keep the real event and its meaning. hook = the very first picture and line, at the hottest moment. twist = the turn. who_relates = which age or kind of viewer says "this is my home". year = time it happens. strength = 1 to 10, be strict."""
 def think(group, L):
     b = {"messages": [{"role": "system", "content": RULE}, {"role": "user", "content": f"Kind of story: {group}\n\n" + "\n".join(f"{i + 1}. {x['t']} {x['when']}\n   {x['x']}" for i, x in enumerate(L))}], "temperature": .6, "max_tokens": 900, "chat_template_kwargs": {"enable_thinking": False}, "response_format": {"type": "json_schema", "json_schema": {"name": "s", "schema": FORM}}}
     return json.loads(json.loads(u.urlopen(u.Request("http://127.0.0.1:8080/v1/chat/completions", json.dumps(b).encode(), {"Content-Type": "application/json"}), timeout=1500).read())["choices"][0]["message"]["content"])["stories"]
 
 CHK = {"type": "object", "properties": {"says": {"type": "string"}, "same_event": {"type": "boolean"}, "about_film_song_book_or_famous": {"type": "boolean"}, "real_sentence_adds_facts": {"type": "boolean"}, "turn": {"type": "integer"}, "feeling": {"type": "integer"}, "familiar": {"type": "integer"}, "plain_bangla_title": {"type": "boolean"}}, "required": ["says", "same_event", "about_film_song_book_or_famous", "real_sentence_adds_facts", "turn", "feeling", "familiar", "plain_bangla_title"]}
-JUDGE = """You are a strict story editor for a Bangladeshi channel. Most ideas are bad: a usual score is 4 to 6, 8 is rare. You get a SOURCE and an IDEA. says = what the source really reports, in your words. same_event = true only if the idea is about the same happening with the same meaning. real_sentence_adds_facts = true if the REAL sentence says anything the source does not. turn = how surprising the change is (a moral, a photo of the dead or 'it was love all along' is 3). feeling = how strong. familiar = would an ordinary family in Bangladesh say 'this happened near us'. plain_bangla_title = correct everyday Bangla."""
+JUDGE = """You are a strict story editor for a Bangladeshi channel. Most ideas are bad: a usual score is 4 to 6, 8 is rare. You get a SOURCE and an IDEA. says = what the source really reports, in your words. Compare ONLY the REAL sentence with the SOURCE: same_event = true if both report the same happening. real_sentence_adds_facts = true only if REAL claims an important thing the source does not say (a shorter or simpler wording is fine). The STORY is allowed to be invented: do not punish it for that. turn = how surprising the change is (a moral, a photo of the dead or 'it was love all along' is 3). feeling = how strong. familiar = would an ordinary family in Bangladesh say 'this happened near us'. plain_bangla_title = correct everyday Bangla."""
 def check(i, x):
     b = {"messages": [{"role": "system", "content": JUDGE}, {"role": "user", "content": f"SOURCE: {i['t']}\n{i['x']}\n\nIDEA\nTITLE: {x['title_bn']}\nREAL: {x['real']}\nSTORY: {x['what']}\nFIRST PICTURE: {x['hook']}\nTURN: {x['twist']}"}], "temperature": .1, "max_tokens": 400, "chat_template_kwargs": {"enable_thinking": False}, "response_format": {"type": "json_schema", "json_schema": {"name": "c", "schema": CHK}}}
     return json.loads(json.loads(u.urlopen(u.Request("http://127.0.0.1:8080/v1/chat/completions", json.dumps(b).encode(), {"Content-Type": "application/json"}), timeout=900).read())["choices"][0]["message"]["content"])
 
 def main():
-    job = json.load(open(T + "/job.json", encoding="utf-8")); t0 = time.time(); old = job.get("have", []); R = random.Random(job["order"]); out, drop, seen = [], [], 0
+    job = json.load(open(T + "/job.json", encoding="utf-8")); t0 = time.time(); old = job.get("have", []); R = random.Random(job["order"]); out, drop, seen, lost = [], [], 0, []
     s = subprocess.Popen(["bin/llama-server", "-m", "model.gguf", "-c", "12288", "-np", "1", "-t", str(os.cpu_count()), "--jinja", "--port", "8080"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(300):
         time.sleep(2)
@@ -51,10 +51,10 @@ def main():
             try: c = check(i, x)
             except Exception: drop.append("no check"); continue
             m = [c["turn"], c["feeling"], c["familiar"]]; why = "film or famous" if c["about_film_song_book_or_famous"] else "not what the source says" if not c["same_event"] or c["real_sentence_adds_facts"] else "title" if not c["plain_bangla_title"] else "not strong enough" if min(m) < 6 or sum(m) < 20 else ""
-            if why: drop.append(why); continue
+            if why: drop.append(why); lost.append({**x, "why": why, "editor": c, "source": i["t"]}); continue
             x["strength"] = round(sum(m) / 3, 1); x["editor"] = c; old.append(x["title_bn"]); out.append({**x, "group": g, "src": [i["url"]], "source_title": i["t"], "found": time.strftime("%F"), "checked": "by machine only"})
         print(len(out), "kept", len(drop), "dropped", round((time.time() - t0) / 60), "min", flush=True)
-    s.kill(); json.dump({"stories": sorted(out, key=lambda x: -x["strength"]), "read": seen, "dropped": drop}, open(T + "/found.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    s.kill(); json.dump({"stories": sorted(out, key=lambda x: -x["strength"]), "read": seen, "dropped": drop, "lost": lost}, open(T + "/found.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
 if __name__ == "__main__":
     if sys.argv[1] == "open":
