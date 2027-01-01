@@ -45,13 +45,13 @@ def main():
         try: S = think(g, L)
         except Exception as e: print("no answer", type(e).__name__, flush=True); continue
         for x in S:
-            why = "number" if not 1 <= x["number"] <= len(L) else "weak" if x["strength"] < 7 else "word" if any(w in json.dumps(x, ensure_ascii=False) + L[x["number"] - 1]["t"] for w in NO) else "old" if any(SequenceMatcher(None, x["title_bn"], o).ratio() > .72 for o in old) else "long" if len(x["title_bn"].split()) > 9 else ""
+            why = "number" if not 1 <= x["number"] <= len(L) else "word" if any(w in json.dumps(x, ensure_ascii=False) + L[x["number"] - 1]["t"] for w in NO) else "old" if any(SequenceMatcher(None, x["title_bn"], o).ratio() > .72 for o in old) else "long" if len(x["title_bn"].split()) > 9 else ""
             if why: drop.append(why); continue
             i = L[x["number"] - 1]
             try: c = check(i, x)
             except Exception: drop.append("no check"); continue
-            m = [c["turn"], c["feeling"], c["familiar"]]; why = "film or famous" if c["about_film_song_book_or_famous"] else "not what the source says" if not c["same_event"] or c["real_sentence_adds_facts"] else "title" if not c["plain_bangla_title"] else "not strong enough" if min(m) < 6 or sum(m) < 20 else ""
-            if why: drop.append(why); lost.append({**x, "why": why, "editor": c, "source": i["t"]}); continue
+            m = [c["turn"], c["feeling"], c["familiar"]]; why = "film or famous" if c["about_film_song_book_or_famous"] else ""  # 2 Jan 2027: three test runs showed this small model finds real events well but cannot judge them. It brings leads, a better writer chooses
+            if why: drop.append(why); lost.append({**x, "why": why, "editor": c, "source": i["t"], "src": [i["url"]]}); continue
             x["strength"] = round(sum(m) / 3, 1); x["editor"] = c; old.append(x["title_bn"]); out.append({**x, "group": g, "src": [i["url"]], "source_title": i["t"], "found": time.strftime("%F"), "checked": "by machine only"})
         print(len(out), "kept", len(drop), "dropped", round((time.time() - t0) / 60), "min", flush=True)
     s.kill(); json.dump({"stories": sorted(out, key=lambda x: -x["strength"]), "read": seen, "dropped": drop, "lost": lost}, open(T + "/found.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
