@@ -1,0 +1,40 @@
+name: bn
+on:
+  workflow_dispatch:
+    inputs:
+      job: { description: locked job, required: true, type: string }
+      parts: { description: 'list of voice systems, like ["maya"]', required: true, type: string }
+permissions: { contents: read }
+jobs:
+  bn:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 100
+    strategy: { fail-fast: false, matrix: { part: "${{ fromJSON(inputs.parts) }}" } }
+    env: { PART: "${{ matrix.part }}" }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install -q cryptography && python bn.py open
+        env: { JOB: "${{ inputs.job }}", BOX_KEY: "${{ secrets.BOX_KEY }}" }
+      - run: | # extra memory on disk: the models are big
+          sudo fallocate -l 12G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2; free -g | head -3; df -h / | tail -1
+          pip install -q torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "transformers==5.6.2" "numpy>=2" scipy soundfile safetensors accelerate pyyaml "huggingface_hub>=1.0" faster-whisper snac
+      - if: matrix.part == 'maya'
+        run: |
+          git clone -q https://github.com/MayaResearch/maya2-native /tmp/maya && git -C /tmp/maya checkout -q c6b376868e268551d065c4206193e96257bef4a1
+          echo "MAYA_SRC=/tmp/maya" >> $GITHUB_ENV; echo "PYTHONPATH=/tmp/maya" >> $GITHUB_ENV
+      - if: matrix.part == 'zonos'
+        run: |
+          curl -sSLf --retry 3 -o l.tgz https://github.com/ggml-org/llama.cpp/releases/download/b13886/llama-b13886-bin-ubuntu-arm64.tar.gz
+          echo "4713b7367e90979baf168578a897e683a744a77bc783b3b398a3b3aaa124125a  l.tgz" | sha256sum -c - && mkdir -p bin && tar xzf l.tgz -C bin
+      - run: python bn.py make "$PART"
+      - run: python bn.py ear "$PART"
+      - if: always()
+        run: python bn.py close "$PART"
+        env: { BOX_KEY: "${{ secrets.BOX_KEY }}" }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "r-${{ matrix.part }}", path: out/r.bin, retention-days: 1, if-no-files-found: ignore }
