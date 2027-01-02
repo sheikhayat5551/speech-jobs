@@ -127,6 +127,7 @@ def make():
             try: a, sr = say(x); a = np.asarray(a, "float32").squeeze(); a = a.mean(1) if a.ndim > 1 else a; assert len(a) > sr * .3 and np.isfinite(a).all(), "empty sound"; sf.write(f"{T}/{x['id']}.flac", a / max(1, np.abs(a).max()), sr); notes.append({"id": x["id"], "seconds": round(len(a) / sr, 2), "took": round(time.time() - t)})
             except Exception as e: notes.append({"id": x["id"], "error": type(e).__name__ + ": " + str(e)[:400]})
             n = notes[-1]; print(len(notes), {k: n[k] for k in n if k in ("seconds", "took")} or n["error"][:60].split(":")[0], flush=True); json.dump({"items": notes, "took": round(time.time() - t0)}, open(f"{T}/notes-{part}.json", "w"))
+        assert any("seconds" in n for n in notes), "no line worked"
 
 def ear():
     import numpy as np, soundfile as sf

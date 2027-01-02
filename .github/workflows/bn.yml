@@ -43,6 +43,7 @@ jobs:
           EOF
       - if: matrix.part == 'zstudio'
         run: |
+          sudo apt-get install -y -q ffmpeg >/dev/null 2>&1 || (sudo apt-get update -q >/dev/null && sudo apt-get install -y -q ffmpeg >/dev/null); ffmpeg -v error -version | head -1
           git clone -q https://github.com/Zyphra/ZONOS3-Mini /tmp/z3 && cd /tmp/z3 && git checkout -q 9d9dfaae33f8b8303f22966e7b047fb976f261b2 && git submodule update -q --init servers/ggml/ggml third_party/zyphra-textnorm
           cd servers/ggml && cmake -B build -DCMAKE_BUILD_TYPE=Release > /tmp/cm.log 2>&1 || (tail -30 /tmp/cm.log; exit 1)
           cmake --build build -j4 --target zonos3-server > /tmp/b.log 2>&1 || (tail -40 /tmp/b.log; exit 1)
