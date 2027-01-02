@@ -57,5 +57,7 @@ def draw():
     run("npm", "install", "--no-audit", "--no-fund", "--silent", cwd=M); run("node", "render.mjs", f"scripts/{S['id']}.json", "video", str(a[k]), str(a[k + 1]), cwd=M, env={**os.environ, "JOB": "", "BOX_KEY": ""}); save(glob.glob(W + "/part-*.mp4"), "step:" + J["order"], W)
 def join():
     J, S, W = setup(); [untar(part(f, J), W) for f in glob.glob("in/*/r.bin")]; P = sorted(glob.glob(W + "/part-*.mp4")); open(W + "/parts.txt", "w").write("".join(f"file '{p}'\n" for p in P)); o = f"{W}/{S['id']}.mp4"
-    run("ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", W + "/parts.txt", "-i", W + "/mix.wav", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", o); save([o] + [W + "/" + f for f in ("voices.json", "fit.json", "timeline.json") if os.path.exists(W + "/" + f)], "result:" + J["order"], W); print("film", len(P), "parts", os.path.getsize(o) // 1024, "KB")
+    run("ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", W + "/parts.txt", "-i", W + "/mix.wav", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", o); save([o] + [W + "/" + f for f in ("voices.json", "fit.json", "timeline.json") if os.path.exists(W + "/" + f)], "result:" + J["order"], W)
+    if J.get("post"): json.dump(J["post"], open(W + "/post.json", "w", encoding="utf-8"), ensure_ascii=False); os.replace(o, W + "/film.mp4"); keep = open("out/r.bin", "rb").read(); save([W + "/film.mp4", W + "/post.json"], "bd:" + S["id"], W); os.replace("out/r.bin", f"out/bd-{S['id']}.bin"); open("out/r.bin", "wb").write(keep); o = W + "/film.mp4"
+    print("film", len(P), "parts", os.path.getsize(o) // 1024, "KB")
 {"open": open_, "mix": mix, "draw": draw, "join": join}[sys.argv[1]]()
