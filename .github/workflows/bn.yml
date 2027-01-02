@@ -20,8 +20,11 @@ jobs:
         env: { JOB: "${{ inputs.job }}", BOX_KEY: "${{ secrets.BOX_KEY }}" }
       - run: | # extra memory on disk: the models are big
           sudo fallocate -l 12G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2; free -g | head -3; df -h / | tail -1
-          pip install -q torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q "transformers==5.6.2" "numpy>=2" scipy soundfile safetensors accelerate pyyaml "huggingface_hub>=1.0" faster-whisper snac
+          V=2.8.0; [ "$PART" = chatter ] && V=2.6.0; pip install -q torch==$V torchaudio==$V --index-url https://download.pytorch.org/whl/cpu
+          if [ "$PART" = parler ]; then pip install -q "git+https://github.com/huggingface/parler-tts@d108732cd57788ec86bc857d99a6cabd66663d68" soundfile faster-whisper sentencepiece
+          elif [ "$PART" = chatter ]; then pip install -q chatterbox-tts==0.1.2 pyloudnorm num2words soundfile faster-whisper "setuptools<80"
+          else pip install -q "transformers==5.6.2" "numpy>=2" scipy soundfile safetensors accelerate pyyaml "huggingface_hub>=1.0" faster-whisper snac; fi
+          if [ "$PART" = mio ]; then pip install -q "git+https://github.com/Aratako/MioCodec@f41765d4d6f48649461fbb0c67add80169ce0f00"; fi
       - if: matrix.part == 'maya'
         run: |
           git clone -q https://github.com/MayaResearch/maya2-native /tmp/maya && git -C /tmp/maya checkout -q c6b376868e268551d065c4206193e96257bef4a1
@@ -30,6 +33,19 @@ jobs:
         run: |
           curl -sSLf --retry 3 -o l.tgz https://github.com/ggml-org/llama.cpp/releases/download/b13886/llama-b13886-bin-ubuntu-arm64.tar.gz
           echo "4713b7367e90979baf168578a897e683a744a77bc783b3b398a3b3aaa124125a  l.tgz" | sha256sum -c - && mkdir -p bin && tar xzf l.tgz -C bin
+      - if: matrix.part == 'chatter'
+        run: |
+          git clone -q https://github.com/gokhaneraslan/chatterbox-finetuning /tmp/chatter && git -C /tmp/chatter checkout -q 2a6aba38365782fce8258a6f51708ac19c8093ce
+          python - <<'EOF'
+          import pathlib
+          f = pathlib.Path("/tmp/chatter/src/chatterbox_/tts.py"); t = f.read_text(); a = "        t3 = T3()\n        t3_state = load_file(ckpt_dir / \"t3_cfg.safetensors\")"; assert a in t
+          f.write_text(t.replace(a, "        t3_state = load_file(ckpt_dir / \"t3_cfg.safetensors\")\n        from .models.t3.modules.t3_config import T3Config\n        t3 = T3(hp=T3Config(text_tokens_dict_size=t3_state[\"text_emb.weight\"].shape[0]))"))
+          EOF
+      - if: matrix.part == 'zstudio'
+        run: |
+          git clone -q https://github.com/Zyphra/ZONOS3-Mini /tmp/z3 && cd /tmp/z3 && git checkout -q 9d9dfaae33f8b8303f22966e7b047fb976f261b2 && git submodule update -q --init servers/ggml/ggml third_party/zyphra-textnorm
+          cd servers/ggml && cmake -B build -DCMAKE_BUILD_TYPE=Release > /tmp/cm.log 2>&1 || (tail -30 /tmp/cm.log; exit 1)
+          cmake --build build -j4 --target zonos3-server > /tmp/b.log 2>&1 || (tail -40 /tmp/b.log; exit 1)
       - run: python bn.py make "$PART"
       - run: python bn.py ear "$PART"
       - if: always()
