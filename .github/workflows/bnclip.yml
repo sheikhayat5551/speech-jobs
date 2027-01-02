@@ -1,0 +1,87 @@
+name: bnclip
+# Bangla film: voices -> sound -> pictures -> film. shares [] = every voice comes from an earlier run
+on:
+  workflow_dispatch:
+    inputs:
+      job: { description: locked job, required: true, type: string }
+      shares: { description: voice machines, default: "[]", type: string }
+permissions: { contents: read, actions: read }
+jobs:
+  voice:
+    if: inputs.shares != '[]'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { share: "${{ fromJSON(inputs.shares) }}" } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install -q cryptography && python bnclip.py open
+        env: { JOB: "${{ inputs.job }}", BOX_KEY: "${{ secrets.BOX_KEY }}", SHARE: "${{ matrix.share }}" }
+      - run: |
+          sudo fallocate -l 12G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2
+          pip install -q torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "transformers==5.6.2" "numpy>=2" scipy soundfile safetensors accelerate pyyaml "huggingface_hub>=1.0" faster-whisper snac
+          git clone -q https://github.com/MayaResearch/maya2-native /tmp/maya && git -C /tmp/maya checkout -q c6b376868e268551d065c4206193e96257bef4a1
+          echo "MAYA_SRC=/tmp/maya" >> $GITHUB_ENV; echo "PYTHONPATH=/tmp/maya" >> $GITHUB_ENV
+      - run: python bn.py make maya
+      - run: python bn.py ear maya
+      - run: python bn.py close maya
+        env: { BOX_KEY: "${{ secrets.BOX_KEY }}" }
+      - id: n
+        run: echo "n=$(echo '${{ matrix.share }}' | tr '/' '-')" >> $GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with: { name: "v${{ steps.n.outputs.n }}", path: out/r.bin, retention-days: 3 }
+  mix:
+    needs: voice
+    if: "!cancelled() && needs.voice.result != 'failure'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        if: inputs.shares != '[]'
+        with: { path: in, pattern: "v*" }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; pip install -q cryptography scipy soundfile "numpy<2.3"
+      - run: python bnclip.py mix
+        env: { JOB: "${{ inputs.job }}", BOX_KEY: "${{ secrets.BOX_KEY }}", GH_TOKEN: "${{ github.token }}", STORZBD_CHROME_ARGS: "--use-angle=swiftshader,--enable-unsafe-swiftshader,--ignore-gpu-blocklist" }
+      - uses: actions/upload-artifact@v4
+        with: { name: sound, path: out/r.bin, retention-days: 3 }
+  draw:
+    needs: mix
+    if: "!cancelled() && needs.mix.result == 'success'"
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy: { matrix: { share: [0, 1, 2] } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { path: in, name: sound }
+      - run: pip install -q cryptography; which ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg >/dev/null 2>&1; which ffmpeg
+      - run: python bnclip.py draw
+        env: { JOB: "${{ inputs.job }}", BOX_KEY: "${{ secrets.BOX_KEY }}", SHARE: "${{ matrix.share }}/3" }
+      - uses: actions/upload-artifact@v4
+        with: { name: "pictures${{ matrix.share }}", path: out/r.bin, retention-days: 2, compression-level: 0 }
+  join:
+    needs: [mix, draw]
+    if: "!cancelled() && needs.draw.result == 'success'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { path: in, pattern: "{sound,pictures*}" }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; pip install -q cryptography; python bnclip.py join
+        env: { JOB: "${{ inputs.job }}", BOX_KEY: "${{ secrets.BOX_KEY }}" }
+      - uses: actions/upload-artifact@v4
+        with: { name: film, path: out/r.bin, retention-days: 5, compression-level: 0 }
