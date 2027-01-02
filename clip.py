@@ -21,6 +21,8 @@ def run(*a, cwd=K, **env):  # the log of our programs goes into the locked resul
 def main(step):
     t0 = time.time(); J = json.loads(unlock(base64.b64decode(os.environ["JOB"]), "job")); F = J["film"]; O = J["order"]; untar(unlock(open("draw.bin", "rb").read(), "draw"), K); os.makedirs(W, exist_ok=True); os.makedirs("out", exist_ok=True); bad = 0; S = f"{K}/reel/stories/{F['name']}.json"
     if step == "mix":
+        if os.path.exists("fx.tar"):
+            with tarfile.open("fx.tar") as t: t.extractall(K + "/reel/fx", filter="data")
         for f in glob.glob("in/**/r.bin", recursive=True): untar(unlock(open(f, "rb").read(), "result:" + F.get("voices", O)), "/tmp/takes")
         n = len(json.load(open(S))["lines"]); miss = [i for i in range(n) if not os.path.exists(f"/tmp/takes/{i:03d}.flac")]; print("lines", n, "missing", len(miss), flush=True)
         if miss: sys.exit(1)

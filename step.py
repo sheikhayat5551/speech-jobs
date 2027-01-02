@@ -22,6 +22,8 @@ def pack(folder, what):
 if __name__ == "__main__":
     name = sys.argv[1]; kit(); open_all("in", "/tmp/in"); os.makedirs("/tmp/out", exist_ok=True); os.makedirs("out", exist_ok=True)
     env = {k: v for k, v in os.environ.items() if k != "BOX_KEY"} | {"SAY": "/tmp/say.txt", "PYTHONIOENCODING": "utf8", "PYTHONUNBUFFERED": "1"}; t0 = time.time()
+    if name == "pack" and os.path.exists("fx.tar"):  # the sound library lives beside the programs, not inside them
+        with tarfile.open("fx.tar") as t: t.extractall("/tmp/kit/reel/fx", filter="data")
     with open("/tmp/log.txt", "wb") as log: r = subprocess.run([sys.executable, "day.py", name, "/tmp/in", "/tmp/out"], cwd="/tmp/kit/reel", env=env, stdout=log, stderr=subprocess.STDOUT)
     shutil.copy("/tmp/log.txt", f"/tmp/out/log-{name}.txt")
     if name == "choose" and os.path.isdir("/tmp/out/kit"):  # remember today's work inside the locked programs
