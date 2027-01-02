@@ -29,12 +29,16 @@ def main(step):
     else:
         for f in glob.glob("in/**/r.bin", recursive=True): untar(unlock(open(f, "rb").read(), "step:" + O), W)
     if step == "draw":
-        run("npm", "ci", "--no-audit", "--no-fund"); bad += run("node", "reel/audit.mjs", "work/x") != 0
+        run("npm", "ci", "--no-audit", "--no-fund"); seg = os.environ.get("SEG", "0/1"); first = seg.startswith("0/"); bad += first and run("node", "reel/audit.mjs", "work/x") != 0
+        if F.get("still") and not first: open("out/r.bin", "wb").write(lock(tar({"log-d.txt": "/tmp/log.txt"}), "step:" + O)); return
         bad += run("node", "reel/draw.mjs", *(["still", "work/x", F["still"]] if F.get("still") else ["film", "work/x"]), SCALE=F.get("scale", 1)) != 0
-        files = {f: f"{W}/{f}" for f in ("audit.json", "s", "film.h264") if os.path.exists(f"{W}/{f}")}
+        if os.path.exists(W + "/film.h264"): os.rename(W + "/film.h264", f"{W}/film{seg[0]}.h264")
+        files = {f: f"{W}/{f}" for f in ("audit.json", "s", f"film{seg[0]}.h264") if os.path.exists(f"{W}/{f}")}
     if step == "join":
         ff = ["ffmpeg", "-v", "error", "-y"]; D = "/tmp/o"; os.makedirs(D, exist_ok=True)
-        if os.path.exists(W + "/film.h264"):
+        P = sorted(glob.glob(W + "/film?.h264"))
+        if P:
+            with open(W + "/film.h264", "wb") as o: [o.write(open(p, "rb").read()) for p in P]
             bad += run("bash", K + "/tools/join.sh", W + "/film.h264", W + "/mix.wav", D + "/full.mp4") != 0; sec = json.load(open(W + "/timeline.json"))["total"]; rate = min(3200, int(22.5e6 * 8 / sec / 1000) - 140)
             bad += run(*ff, "-i", D + "/full.mp4", "-vf", "scale=720:-2:flags=lanczos", "-c:v", "libx264", "-preset", "slow", "-crf", "21", "-maxrate", f"{rate}k", "-bufsize", f"{rate * 2}k", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", D + "/small.mp4") != 0
         if os.path.isdir(W + "/s"): bad += run(*ff, "-framerate", "1", "-pattern_type", "glob", "-i", W + "/s/*.jpg", "-vf", "scale=270:-1,tile=8x3:padding=4", "-q:v", "4", D + "/sheet%02d.jpg") != 0

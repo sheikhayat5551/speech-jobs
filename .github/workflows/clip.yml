@@ -45,6 +45,7 @@ jobs:
     if: "!cancelled() && needs.mix.result == 'success'"
     runs-on: macos-15
     timeout-minutes: 30
+    strategy: { matrix: { seg: [0, 1, 2, 3] } }
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
@@ -53,8 +54,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: in, name: sound }
       - run: pip install -q cryptography && python clip.py draw
+        env: { SEG: "${{ matrix.seg }}/4" }
       - uses: actions/upload-artifact@v4
-        with: { name: pictures, path: out/r.bin, retention-days: 2, compression-level: 0 }
+        with: { name: "pictures${{ matrix.seg }}", path: out/r.bin, retention-days: 2, compression-level: 0 }
   join:
     needs: [mix, draw]
     if: "!cancelled() && needs.draw.result == 'success'"
@@ -66,7 +68,7 @@ jobs:
       - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
       - uses: actions/download-artifact@v4
-        with: { path: in, pattern: "{sound,pictures}" }
+        with: { path: in, pattern: "{sound,pictures*}" }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; pip install -q cryptography; python clip.py join
       - uses: actions/upload-artifact@v4
         with: { name: film, path: out/r.bin, retention-days: 5, compression-level: 0 }
