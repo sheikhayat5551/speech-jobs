@@ -21,7 +21,7 @@ jobs:
       - run: | # extra memory on disk: the models are big
           sudo fallocate -l 12G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2; free -g | head -3; df -h / | tail -1
           V=2.8.0; [ "$PART" = chatter ] && V=2.6.0; pip install -q torch==$V torchaudio==$V --index-url https://download.pytorch.org/whl/cpu
-          if [ "$PART" = parler ]; then pip install -q "git+https://github.com/huggingface/parler-tts@d108732cd57788ec86bc857d99a6cabd66663d68" soundfile faster-whisper sentencepiece
+          if [ "$PART" = parler ]; then pip install -q "git+https://github.com/huggingface/parler-tts@d108732cd57788ec86bc857d99a6cabd66663d68" soundfile faster-whisper sentencepiece==0.2.0
           elif [ "$PART" = chatter ]; then pip install -q chatterbox-tts==0.1.2 pyloudnorm num2words omegaconf soundfile faster-whisper "setuptools<80"
           else pip install -q "transformers==5.6.2" "numpy>=2" scipy soundfile safetensors accelerate pyyaml "huggingface_hub>=1.0" faster-whisper snac; fi
           if [ "$PART" = mio ]; then pip install -q "jsonargparse[signatures]==4.46.0" "git+https://github.com/Aratako/MioCodec@f41765d4d6f48649461fbb0c67add80169ce0f00"; fi
