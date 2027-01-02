@@ -1,0 +1,34 @@
+name: bnvoice
+# Bangla voices only. The locked result waits in the release "bnv" for the project that ordered it
+on:
+  workflow_dispatch:
+    inputs:
+      job: { description: locked job, required: true, type: string }
+      shares: { description: voice machines, required: true, type: string }
+      order: { description: order number, required: true, type: string }
+permissions: { contents: write }
+jobs:
+  voice:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    strategy: { fail-fast: false, matrix: { share: "${{ fromJSON(inputs.shares) }}" } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install -q cryptography && python bnclip.py open
+        env: { JOB: "${{ inputs.job }}", BOX_KEY: "${{ secrets.BOX_KEY }}", SHARE: "${{ matrix.share }}" }
+      - run: |
+          sudo fallocate -l 12G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2
+          pip install -q torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "transformers==5.6.2" "numpy>=2" scipy soundfile safetensors accelerate pyyaml "huggingface_hub>=1.0" faster-whisper snac
+          git clone -q https://github.com/MayaResearch/maya2-native /tmp/maya && git -C /tmp/maya checkout -q c6b376868e268551d065c4206193e96257bef4a1
+          echo "MAYA_SRC=/tmp/maya" >> $GITHUB_ENV; echo "PYTHONPATH=/tmp/maya" >> $GITHUB_ENV
+      - run: python bn.py make maya
+      - run: python bn.py ear maya
+      - run: python bn.py close maya
+        env: { BOX_KEY: "${{ secrets.BOX_KEY }}" }
+      - run: |
+          S="${{ matrix.share }}"; mv out/r.bin "v-$ORDER-${S%%/*}.bin"; (gh release view bnv >/dev/null 2>&1 || gh release create bnv -n "" -t "locked voices" || true); gh release upload bnv "v-$ORDER-${S%%/*}.bin" --clobber
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}", ORDER: "${{ inputs.order }}" }
