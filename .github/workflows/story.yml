@@ -22,6 +22,8 @@ jobs:
           echo "0fc213c8cc4be416eeeec74856ef26b2f048d51cdbffe743d1067a33c9d03d41  l.tgz" | sha256sum -c - && tar xzf l.tgz -C bin && F=$(find bin -name llama-server | head -1) && [ "$(dirname $F)" = bin ] || mv $(dirname $F)/* bin/
           if [ "$PART" = big ]; then U=unsloth/gemma-4-31B-it-GGUF/resolve/c1ac76e99d5513b141e8adde7288b85c3f9c32ec/gemma-4-31B-it-Q3_K_S.gguf; S=02cdd36af753d2a61832c3e71b621e6d6be65906bbee4adfcde9f62b42154d97
           elif [ "$PART" = fast ]; then U=unsloth/gemma-4-26B-A4B-it-GGUF/resolve/c099eb48e663fd284577b04978a94ffccb261841/gemma-4-26B-A4B-it-UD-IQ4_XS.gguf; S=babd1e389d386352f71600765d37390f7dc993fbfad6725caccf996ffe34aecf
+          elif [ "$PART" = qwen8 ]; then U=unsloth/Qwen3-8B-GGUF/resolve/a6adef130ffb23ddaf1a62fec9dced968c9bc482/Qwen3-8B-Q6_K.gguf; S=0eaec718fdeab0f429dfa0ec481c090388811f5e63785ddb582292f4ef3c3827
+          elif [ "$PART" = bangla ]; then U=RichardErkhov/BanglaLLM_-_BanglaLLama-3-8b-BnWiki-Instruct-gguf/resolve/b21c315f230be7c7709a2609ad22427f9e4ed7c2/BanglaLLama-3-8b-BnWiki-Instruct.Q6_K.gguf; S=396249a857392254848ff770b8f3cf4c612e008f0bdf05f1a37aa2fa1dadddd1
           fi
           curl -sSLf --retry 3 -o model.gguf "https://huggingface.co/$U"; echo "$S  model.gguf" | sha256sum -c - && sudo fallocate -l 8G /swap2 && sudo chmod 600 /swap2 && sudo mkswap /swap2 >/dev/null && sudo swapon /swap2; df -h / | tail -1
       - run: python story.py open
